@@ -1,0 +1,1 @@
+$Global:LogPath = "PSScriptRoot\..\logs\execution.log"
