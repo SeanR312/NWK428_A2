@@ -1774,4 +1774,413 @@ function Test-ComputerDomainStatus {
     }
 }
 
+<#
+.SYNOPSIS
+Checks whether the DHCP Server feature is installed.
 
+.DESCRIPTION
+Determines whether the DHCP Server feature is currently
+installed on the server and returns a Boolean value
+indicating the result.
+
+.EXAMPLE
+Test-DHCPInstalled
+#>
+
+function Test-DHCPInstalled {
+
+	[CmdletBinding()]
+	param()
+
+	try {
+		Write-ActivityLog `
+			-FunctionName "Test-DHCPInstalled" `
+			-Message "Checking DHCP Server installation status"
+		$Feature = Get-WindowsFeature `
+			-Name DHCP
+		if ($Feature.Installed) {
+			Write-ActivityLog `
+				-FunctionName "Test-DHCPInstalled" `
+				-Message "DHCP Server feature is installed"
+			return $true
+		}
+		else {
+			Write-ActivityLog `
+				-FunctionName "Test-DHCPInstalled" `
+				-Message "DHCP Server feature is not installed"
+			return $false
+		}
+	}
+    catch {
+    Write-ActivityLog `
+        -FunctionName "Test-DHCPInstalled" `
+        -Message "Failed to retrieve DHCP installation status"
+    Write-Error $_
+    return $false
+    }
+}
+
+
+<#
+
+.SYNOPSIS
+Installs the DHCP Server feature.
+
+.DESCRIPTION
+Installs the DHCP Server role and management tools
+required to configure and manage DHCP services on
+Windows Server 2022.
+
+.EXAMPLE
+Install-DHCPFeature
+
+#>
+
+function Install-DHCPFeature {
+
+	[CmdletBinding()]
+	param()
+
+	try {
+		Write-ActivityLog `
+			-FunctionName "Install-DHCPFeature" `
+			-Message "Installing DHCP Server feature"
+		Install-WindowsFeature `
+			-Name DHCP `
+			-IncludeManagementTools
+		Write-ActivityLog `
+			-FunctionName "Install-DHCPFeature" `
+			-Message "DHCP Server feature installation completed"
+	}
+    catch {
+    Write-ActivityLog `
+        -FunctionName "Install-DHCPFeature" `
+        -Message "DHCP Server feature installation failed"
+    Write-Error $_
+    return $false
+    }
+}
+
+<#
+.SYNOPSIS
+Authorizes the DHCP Server.
+
+.DESCRIPTION
+Authorizes the DHCP Server in Active Directory so
+that DHCP services can be managed and distributed
+within the domain environment.
+
+.PARAMETER DnsName
+DNS name of the DHCP Server.
+
+.PARAMETER IPAddress
+IP address of the DHCP Server.
+
+.EXAMPLE
+Add-DHCPAuthorization `
+ -DnsName "Server1.SRmicksandmacks.local" `
+ -IPAddress "192.168.20.3"
+#>
+
+function Add-DHCPAuthorization {
+
+	[CmdletBinding()]
+	param(
+		[Parameter(Mandatory)]
+		[string]$DnsName,
+		[Parameter(Mandatory)]
+		[string]$IPAddress
+
+	)
+	try {
+		Write-ActivityLog `
+			-FunctionName "Add-DHCPAuthorization" `
+			-Message "Authorizing DHCP Server"
+		Add-DhcpServerInDC `
+			-DnsName $DnsName `
+			-IPAddress $IPAddress
+		Write-ActivityLog `
+			-FunctionName "Add-DHCPAuthorization" `
+			-Message "DHCP Server authorization completed"
+	}
+    catch {
+    Write-ActivityLog `
+        -FunctionName "Add-DHCPAuthorization" `
+        -Message "DHCP Server authorization failed"
+    Write-Error $_
+    return $false
+    }
+}
+
+<#
+
+.SYNOPSIS
+
+Checks whether the DHCP Server is authorized.
+
+.DESCRIPTION
+
+Determines whether the DHCP Server has been authorized
+in Active Directory and returns a Boolean value
+indicating the result.
+
+.EXAMPLE
+
+Test-DHCPAuthorized
+
+#>
+
+function Test-DHCPAuthorized {
+
+	[CmdletBinding()]
+
+	param()
+
+	try {
+
+		Write-ActivityLog `
+			-FunctionName "Test-DHCPAuthorized" `
+			-Message "Checking DHCP Server authorization status"
+
+		$DHCPServer = Get-DhcpServerInDC
+
+		if ($DHCPServer) {
+
+			Write-ActivityLog `
+				-FunctionName "Test-DHCPAuthorized" `
+				-Message "DHCP Server is authorized"
+			return $true
+
+		}
+
+		else {
+
+			Write-ActivityLog `
+				-FunctionName "Test-DHCPAuthorized" `
+				-Message "DHCP Server is not authorized"
+			return $false
+
+		}
+
+	}
+
+    catch {
+    Write-ActivityLog `
+        -FunctionName "Test-DHCPAuthorized" `
+        -Message "Failed to retrieve DHCP authorization status"
+    Write-Error $_
+    return $false
+    }
+
+}
+
+<#
+
+.SYNOPSIS
+
+Checks whether a DHCP scope already exists.
+
+.DESCRIPTION
+
+Determines whether a DHCP IPv4 scope is currently
+configured on the server and returns a Boolean
+value indicating the result.
+
+.EXAMPLE
+
+Test-DHCPScopeExists
+
+#>
+
+function Test-DHCPScopeExists {
+
+	[CmdletBinding()]
+	param()
+
+	try {
+		Write-ActivityLog `
+			-FunctionName "Test-DHCPScopeExists" `
+			-Message "Checking DHCP scope configuration"
+		$Scope = Get-DhcpServerv4Scope
+		if ($Scope) {
+			Write-ActivityLog `
+				-FunctionName "Test-DHCPScopeExists" `
+				-Message "DHCP scope exists"
+			return $true
+		}
+		else {
+			Write-ActivityLog `
+				-FunctionName "Test-DHCPScopeExists" `
+				-Message "DHCP scope does not exist"
+			return $false
+		}
+	}
+    catch {
+    Write-ActivityLog `
+        -FunctionName "Test-DHCPScopeExists" `
+        -Message "Failed to retrieve DHCP scope configuration"
+    Write-Error $_
+    return $false
+    }
+}
+
+<#
+.SYNOPSIS
+Creates a new DHCP IPv4 scope.
+
+.DESCRIPTION
+Creates a DHCP IPv4 scope using the specified network
+configuration. The scope is used to distribute IP
+addresses to DHCP clients on the network.
+
+.PARAMETER ScopeName
+Name of the DHCP scope.
+
+.PARAMETER StartRange
+Starting IP address of the DHCP scope.
+
+.PARAMETER EndRange
+Ending IP address of the DHCP scope.
+
+.PARAMETER SubnetMask
+Subnet mask assigned to the DHCP scope.
+
+.EXAMPLE
+New-DHCPScope `
+ -ScopeName "MickAndMacksScope" `
+ -StartRange "10.1.1.10" `
+ -EndRange "10.1.1.254" `
+ -SubnetMask "255.255.255.0"
+
+#>
+
+function New-DHCPScope {
+
+	[CmdletBinding()]
+	param(
+		[Parameter(Mandatory)]
+		[string]$ScopeName,
+		[Parameter(Mandatory)]
+		[string]$StartRange,
+		[Parameter(Mandatory)]
+		[string]$EndRange,
+		[Parameter(Mandatory)]
+		[string]$SubnetMask
+	)
+	try {
+		Write-ActivityLog `
+			-FunctionName "New-DHCPScope" `
+			-Message "Creating DHCP IPv4 scope"
+		Add-DhcpServerv4Scope `
+			-Name $ScopeName `
+			-StartRange $StartRange `
+			-EndRange $EndRange `
+			-SubnetMask $SubnetMask `
+			-State Active
+		Write-ActivityLog `
+			-FunctionName "New-DHCPScope" `
+			-Message "DHCP IPv4 scope created successfully"
+		return $true
+	}
+    catch {
+    Write-ActivityLog `
+        -FunctionName "New-DHCPScope" `
+        -Message "DHCP IPv4 scope creation failed"
+    Write-Error $_
+    return $false
+    }
+}
+
+<#
+
+.SYNOPSIS
+Configures the DHCP Server service.
+
+.DESCRIPTION
+Validates the DHCP Server installation and authorization
+status before creating a DHCP IPv4 scope. Missing DHCP
+components are automatically installed and configured.
+
+.PARAMETER ScopeName
+Name of the DHCP scope.
+
+.PARAMETER StartRange
+Starting IP address of the DHCP scope.
+
+.PARAMETER EndRange
+Ending IP address of the DHCP scope.
+
+.PARAMETER SubnetMask
+Subnet mask assigned to the DHCP scope.
+
+.PARAMETER DnsName
+DNS name of the DHCP Server.
+
+.PARAMETER IPAddress
+IP address of the DHCP Server.
+
+.EXAMPLE
+Configure-DHCP `
+ -ScopeName "MickAndMacksScope" `
+ -StartRange "10.1.1.10" `
+ -EndRange "10.1.1.254" `
+ -SubnetMask "255.255.255.0" `
+ -DnsName "Server1.SRmicksandmacks.local" `
+ -IPAddress "192.168.20.3"
+
+#>
+
+function Configure-DHCP {
+
+	[CmdletBinding()]
+	param(
+
+		[Parameter(Mandatory)]
+		[string]$ScopeName,
+		[Parameter(Mandatory)]
+		[string]$StartRange,
+		[Parameter(Mandatory)]
+		[string]$EndRange,
+		[Parameter(Mandatory)]
+		[string]$SubnetMask,
+		[Parameter(Mandatory)]
+		[string]$DnsName,
+		[Parameter(Mandatory)]
+		[string]$IPAddress
+
+	)
+	try {
+		Write-ActivityLog `
+			-FunctionName "Configure-DHCP" `
+			-Message "DHCP configuration started"
+		$DHCPInstalled = Test-DHCPInstalled
+		if (-not $DHCPInstalled) {
+			Install-DHCPFeature
+		}
+		$DHCPAuthorized = Test-DHCPAuthorized
+		if (-not $DHCPAuthorized) {
+			Add-DHCPAuthorization `
+				-DnsName $DnsName `
+				-IPAddress $IPAddress
+		}
+		$ScopeExists = Test-DHCPScopeExists
+		if (-not $ScopeExists) {
+			New-DHCPScope `
+				-ScopeName $ScopeName `
+				-StartRange $StartRange `
+				-EndRange $EndRange `
+				-SubnetMask $SubnetMask
+		}
+		Write-ActivityLog `
+			-FunctionName "Configure-DHCP" `
+			-Message "DHCP configuration completed successfully"
+		return $true
+	}
+    catch {
+    Write-ActivityLog `
+        -FunctionName "Configure-DHCP" `
+        -Message "DHCP configuration failed"
+    Write-Error $_
+    return $false
+}
+}

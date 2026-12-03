@@ -111,6 +111,22 @@ Invoke-RemoteFunction `
 # is already known by the administrator.
 
 # =====================================================
+# Milestone 8 - DHCP Configuration
+# =====================================================
+
+
+Invoke-RemoteFunction `
+ -FunctionName "Configure-DHCP" `
+ -ArgumentList @(
+	"MickAndMacksScope",
+	"10.1.1.10",
+	"10.1.1.254",
+	"255.255.255.0",
+	"Server1.SRmicksandmacks.local",
+	"192.168.20.3"
+ )
+
+# =====================================================
 # Validation Commands
 # =====================================================
 
