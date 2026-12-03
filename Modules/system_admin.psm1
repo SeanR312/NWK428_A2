@@ -947,7 +947,12 @@ function Invoke-RemoteFunction {
                     $RemoteArgumentList
                 )
                 Invoke-Expression $Code
-                & $RemoteFunctionName @RemoteArgumentList
+                if ($RemoteArgumentList) {
+                    & $RemoteFunctionName @RemoteArgumentList
+                }
+                else {
+                    & $RemoteFunctionName
+                }
             } `
             -ArgumentList $ModuleContent,
                           $FunctionName,
@@ -956,6 +961,503 @@ function Invoke-RemoteFunction {
             -FunctionName "Invoke-RemoteFunction" `
             -Message "Remote function completed: $FunctionName"
         return $Result
+    }
+    catch {
+        Write-Error $_
+    }
+}
+
+<#
+.SYNOPSIS
+Checks whether an Organizational Unit already exists.
+
+.DESCRIPTION
+Validates whether a specified Organizational Unit
+exists in Active Directory before attempting to
+create it.
+
+.PARAMETER OUName
+Name of the Organizational Unit.
+
+.EXAMPLE
+Test-OUExists `
+    -OUName "Admin"
+#>
+
+function Test-OUExists {
+
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$OUName
+
+    )
+    try {
+        Write-ActivityLog `
+            -FunctionName "Test-OUExists" `
+            -Message "Checking if OU exists: $OUName"
+
+        $OU = Get-ADOrganizationalUnit `
+            -Filter "Name -eq '$OUName'" `
+            -ErrorAction SilentlyContinue
+
+        if ($OU) {
+            Write-ActivityLog `
+                -FunctionName "Test-OUExists" `
+                -Message "OU exists: $OUName"
+
+            return $true
+        }
+        Write-ActivityLog `
+            -FunctionName "Test-OUExists" `
+            -Message "OU does not exist: $OUName"
+
+        return $false
+    }
+    catch {
+        Write-Error $_
+    }
+}
+
+<#
+.SYNOPSIS
+Creates a new Organizational Unit in Active Directory.
+
+.DESCRIPTION
+Creates a specified Organizational Unit if it does not
+already exist.
+
+.PARAMETER OUName
+Name of the Organizational Unit to create.
+
+.EXAMPLE
+New-OU `
+    -OUName "Admin"
+#>
+
+function New-OU {
+
+    [CmdletBinding()]
+    param(
+
+        [Parameter(Mandatory)]
+        [string]$OUName
+    )
+    try {
+        Write-ActivityLog `
+            -FunctionName "New-OU" `
+            -Message "Creating OU: $OUName"
+
+        # Assessment lab environment this is so i can test and retest
+        New-ADOrganizationalUnit `
+            -Name $OUName `          
+            -ProtectedFromAccidentalDeletion $false
+
+        Write-ActivityLog `
+            -FunctionName "New-OU" `
+            -Message "OU created successfully: $OUName"
+
+        return $true
+    }
+    catch {
+        Write-Error $_
+    }
+}
+
+<#
+.SYNOPSIS
+Creates the standard Organizational Units required by
+Mick And Macks Pies.
+
+.DESCRIPTION
+Validates whether required Organizational Units exist
+and creates any missing Organizational Units.
+
+.EXAMPLE
+Add-NewADOU
+#>
+
+function Add-NewADOU {
+
+    try {
+        Write-ActivityLog `
+            -FunctionName "Add-NewADOU" `
+            -Message "OU provisioning started"
+
+        $OrganizationalUnits = @(
+            "Admin",
+            "Floor",
+            "HR"
+        )
+        foreach ($OUName in $OrganizationalUnits) {
+            $OUExists = Test-OUExists `
+                -OUName $OUName
+            if (-not $OUExists) {
+                New-OU `
+                    -OUName $OUName
+            }
+            else {
+                Write-ActivityLog `
+                    -FunctionName "Add-NewADOU" `
+                    -Message "OU already exists: $OUName"
+            }
+        }
+        Write-ActivityLog `
+            -FunctionName "Add-NewADOU" `
+            -Message "OU provisioning completed"
+    }
+    catch {
+        Write-Error $_
+    }
+}
+
+<#
+.SYNOPSIS
+Validates that a user CSV file exists.
+
+.DESCRIPTION
+Checks whether the specified CSV file is available
+before attempting to import user data.
+
+.PARAMETER CsvPath
+Path to the CSV file.
+
+.EXAMPLE
+Test-CSVPath `
+    -CsvPath "C:\NWK428_A2\supportingFiles\admin_user.csv"
+#>
+
+function Test-CSVPath {
+
+    [CmdletBinding()]
+    param(
+
+        [Parameter(Mandatory)]
+        [string]$CsvPath
+    )
+    try {
+        Write-ActivityLog `
+            -FunctionName "Test-CSVPath" `
+            -Message "Validating CSV file: $CsvPath"
+        if (Test-Path $CsvPath) {
+            Write-ActivityLog `
+                -FunctionName "Test-CSVPath" `
+                -Message "CSV file found"
+            return $true
+        }
+        Write-ActivityLog `
+            -FunctionName "Test-CSVPath" `
+            -Message "CSV file not found"
+        return $false
+    }
+    catch {
+        Write-Error $_
+    }
+}
+
+<#
+.SYNOPSIS
+Imports user information from a CSV file.
+
+.DESCRIPTION
+Imports user records from a CSV file for processing by
+the Add-NewADUsers function.
+
+.PARAMETER CsvPath
+Path to the user CSV file.
+
+.EXAMPLE
+Import-UserCSV `
+    -CsvPath "C:\NWK428_A2\supportingFiles\admin_user.csv"
+#>
+
+function Import-UserCSV {
+
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$CsvPath
+
+    )
+    try {
+        Write-ActivityLog `
+            -FunctionName "Import-UserCSV" `
+            -Message "Importing users from $CsvPath"
+        $UserData = Import-Csv `
+            -Path $CsvPath
+        Write-ActivityLog `
+            -FunctionName "Import-UserCSV" `
+            -Message "$($UserData.Count) user records imported"
+        return $UserData
+    }
+    catch {
+        Write-Error $_
+    }
+}
+
+<#
+.SYNOPSIS
+Checks whether an Active Directory user already exists.
+
+.DESCRIPTION
+Validates whether a user account already exists in
+Active Directory before attempting account creation.
+
+.PARAMETER FirstName
+User first name.
+
+.PARAMETER LastName
+User last name.
+
+.PARAMETER SamAccountName
+User logon name.
+
+.EXAMPLE
+Test-ADUserExists `
+    -FirstName "Brylee" `
+    -LastName "Buck" `
+    -SamAccountName "Brylee.Buck"
+#>
+
+function Test-ADUserExists {
+    [CmdletBinding()]
+    param(
+
+        [Parameter(Mandatory)]
+        [string]$SamAccountName
+    )
+    try {
+        Write-ActivityLog `
+            -FunctionName "Test-ADUserExists" `
+            -Message "Checking user: $SamAccountName"
+
+        $User = Get-ADUser `
+            -Filter "SamAccountName -eq '$SamAccountName'" `
+            -ErrorAction SilentlyContinue
+
+        if ($User) {
+            Write-ActivityLog `
+                -FunctionName "Test-ADUserExists" `
+                -Message "User exists: $SamAccountName"
+            return $true
+        }
+        Write-ActivityLog `
+            -FunctionName "Test-ADUserExists" `
+            -Message "User does not exist: $SamAccountName"
+        return $false
+    }
+    catch {
+        Write-Error $_
+    }
+}
+
+<#
+.SYNOPSIS
+Creates a new Active Directory user account.
+
+.DESCRIPTION
+Creates a new Active Directory user account and places
+the account into the specified Organizational Unit.
+
+.PARAMETER FirstName
+User first name.
+
+.PARAMETER LastName
+User last name.
+
+.PARAMETER OUName
+Target Organizational Unit.
+
+.EXAMPLE
+New-ADUserAccount `
+    -FirstName "Brylee" `
+    -LastName "Buck" `
+    -OUName "Admin"
+#>
+
+function New-ADUserAccount {
+
+    [CmdletBinding()]
+    param(
+
+        [Parameter(Mandatory)]
+        [string]$FirstName,
+
+        [Parameter(Mandatory)]
+        [string]$LastName,
+
+        [Parameter(Mandatory)]
+        [string]$OUName
+    )
+    try {
+        $SamAccountName = "$FirstName.$LastName"
+
+        Write-ActivityLog `
+            -FunctionName "New-ADUserAccount" `
+            -Message "Creating user: $SamAccountName"
+
+        $OUPath = "OU=$OUName,DC=SRmicksandmacks,DC=local"
+
+        $Password = ConvertTo-SecureString `
+            "Password1" `
+            -AsPlainText `
+            -Force
+
+        New-ADUser `
+            -Name "$FirstName $LastName" `
+            -GivenName $FirstName `
+            -Surname $LastName `
+            -SamAccountName $SamAccountName `
+            -UserPrincipalName "$SamAccountName@SRmicksandmacks.local" `
+            -Path $OUPath `
+            -AccountPassword $Password `
+            -Enabled $true
+
+        Write-ActivityLog `
+            -FunctionName "New-ADUserAccount" `
+            -Message "User created successfully: $SamAccountName"
+
+        return $true
+    }
+    catch {
+        Write-Error $_
+    }
+}
+
+<#
+.SYNOPSIS
+Prepares user import data for Active Directory provisioning.
+
+.DESCRIPTION
+Validates a CSV file, imports the user records and
+automatically determines the target Organizational Unit
+name from the CSV filename.
+
+.PARAMETER CsvPath
+Path to the user CSV file.
+
+.EXAMPLE
+Get-UserImportData `
+    -CsvPath "C:\NWK428_A2\supportingFiles\admin_user.csv"
+
+.EXAMPLE
+Get-UserImportData `
+    -CsvPath "C:\NWK428_A2\supportingFiles\floor_users.csv"
+#>
+
+function Get-UserImportData {
+
+    [CmdletBinding()]
+    param(
+
+        [Parameter(Mandatory)]
+        [string]$CsvPath
+    )
+    try {
+        Write-ActivityLog `
+            -FunctionName "Get-UserImportData" `
+            -Message "Preparing import data from $CsvPath"
+
+        $CsvExists = Test-CSVPath `
+            -CsvPath $CsvPath
+
+        if (-not $CsvExists) {
+            Write-Error "CSV file not found."
+            return
+        }
+        $UserData = Import-UserCSV `
+            -CsvPath $CsvPath
+        $FileName = [System.IO.Path]::GetFileNameWithoutExtension($CsvPath)
+        $OUName = ($FileName -replace '_users?', '')
+        $OUName = (Get-Culture).TextInfo.ToTitleCase($OUName.ToLower())
+        $UserImport = @{
+            UserData = $UserData
+            OUName = $OUName
+        }
+
+        Write-ActivityLog `
+            -FunctionName "Get-UserImportData" `
+            -Message "Import data prepared for OU: $OUName"
+        return $UserImport
+    }
+    catch {
+        Write-Error $_
+    }
+}
+
+<#
+.SYNOPSIS
+Creates Active Directory users from a CSV file.
+
+.DESCRIPTION
+Imports user information from a CSV file, validates
+whether user accounts already exist and creates any
+missing user accounts in the specified Organizational Unit.
+
+.PARAMETER CsvPath
+Path to the user CSV file.
+
+.PARAMETER OUName
+Target Organizational Unit.
+
+.EXAMPLE
+Add-NewADUsers `
+    -CsvPath "C:\NWK428_A2\supportingFiles\admin_user.csv" `
+    -OUName "Admin"
+#>
+
+function Add-NewADUsers {
+
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable]$UserImport
+    )
+    try {
+        $UserData = $UserImport.UserData
+        $OUName = $UserImport.OUName
+
+        Write-ActivityLog `
+            -FunctionName "Add-NewADUsers" `
+            -Message "Validating target OU: $OUName"
+
+        $OUExists = Test-OUExists `
+            -OUName $OUName
+
+        if (-not $OUExists) {
+            Write-ActivityLog `
+                -FunctionName "Add-NewADUsers" `
+                -Message "Target OU does not exist: $OUName"
+            Write-Error "Target OU '$OUName' does not exist."
+            return
+        }
+
+        Write-ActivityLog `
+            -FunctionName "Add-NewADUsers" `
+            -Message "User provisioning started for $OUName"
+
+        foreach ($User in $UserData) {
+            $FirstName = $User.FirstName
+            $LastName = $User.LastName
+            $SamAccountName = "$FirstName.$LastName"
+            $UserExists = Test-ADUserExists `
+                -SamAccountName $SamAccountName
+
+            if (-not $UserExists) {
+                New-ADUserAccount `
+                    -FirstName $FirstName `
+                    -LastName $LastName `
+                    -OUName $OUName
+            }
+            else {
+                Write-ActivityLog `
+                    -FunctionName "Add-NewADUsers" `
+                    -Message "User already exists: $SamAccountName"
+            }
+        }
+        Write-ActivityLog `
+            -FunctionName "Add-NewADUsers" `
+            -Message "User provisioning completed for $OUName"
     }
     catch {
         Write-Error $_
