@@ -918,6 +918,7 @@ function Invoke-RemoteFunction {
 
     [CmdletBinding()]
     param(
+
         [Parameter(Mandatory)]
         [string]$FunctionName,
 
@@ -929,15 +930,12 @@ function Invoke-RemoteFunction {
         Write-ActivityLog `
             -FunctionName "Invoke-RemoteFunction" `
             -Message "Executing remote function: $FunctionName"
-
         if (-not $Script:ITWorksSession) {
             throw "No active remote session found. Run Connect-RemoteServer first."
         }
-
         $ModuleContent = Get-Content `
             -Path $ModulePath `
             -Raw
-
         $Result = Invoke-Command `
             -Session $Script:ITWorksSession `
             -ScriptBlock {
@@ -954,16 +952,34 @@ function Invoke-RemoteFunction {
                     & $RemoteFunctionName
                 }
             } `
-            -ArgumentList $ModuleContent,
-                          $FunctionName,
-                          $ArgumentList
+            -ArgumentList `
+                $ModuleContent,
+                $FunctionName,
+                $ArgumentList `
+            -ErrorAction Stop
+        if ($null -eq $Result) {
+            Write-ActivityLog `
+                -FunctionName "Invoke-RemoteFunction" `
+                -Message "Remote function returned null: $FunctionName"
+            return $false
+        }
+        if ($Result -eq $false) {
+            Write-ActivityLog `
+                -FunctionName "Invoke-RemoteFunction" `
+                -Message "Remote function failed: $FunctionName"
+            return $false
+        }
         Write-ActivityLog `
             -FunctionName "Invoke-RemoteFunction" `
-            -Message "Remote function completed: $FunctionName"
+            -Message "Remote function completed successfully: $FunctionName"
         return $Result
     }
     catch {
+        Write-ActivityLog `
+            -FunctionName "Invoke-RemoteFunction" `
+            -Message "Remote function failed: $FunctionName"
         Write-Error $_
+        return $false
     }
 }
 
@@ -1463,3 +1479,299 @@ function Add-NewADUsers {
         Write-Error $_
     }
 }
+
+<#
+.SYNOPSIS
+Validates that the Active Directory domain is available.
+
+.DESCRIPTION
+Checks whether the target domain is available and can
+be contacted before attempting to join a computer to
+the domain.
+
+.PARAMETER DomainName
+Name of the target Active Directory domain.
+
+.EXAMPLE
+Test-DomainAvailability `
+    -DomainName "SRmicksandmacks.local"
+#>
+
+function Test-DomainAvailability {
+
+    [CmdletBinding()]
+    param(
+
+        [Parameter(Mandatory)]
+        [string]$DomainName
+    )
+    try {
+        Write-ActivityLog `
+            -FunctionName "Test-DomainAvailability" `
+            -Message "Checking domain availability: $DomainName"
+
+        $Domain = Get-ADDomain `
+            -Identity $DomainName `
+            -ErrorAction SilentlyContinue
+
+        if ($Domain) {
+            Write-ActivityLog `
+                -FunctionName "Test-DomainAvailability" `
+                -Message "Domain is available: $DomainName"
+
+            return $true
+        }
+        Write-ActivityLog `
+            -FunctionName "Test-DomainAvailability" `
+            -Message "Domain is unavailable: $DomainName"
+        return $false
+    }
+    catch {
+        Write-Error $_
+    }
+}
+
+<#
+.SYNOPSIS
+Joins a computer to the Active Directory domain.
+
+.DESCRIPTION
+Uses administrator credentials to join a specified
+computer to the Active Directory domain.
+
+.PARAMETER ComputerName
+Computer name or IP address of the target machine.
+
+.PARAMETER Credential
+Credential used for the domain join operation.
+
+.EXAMPLE
+Join-ComputerToDomain `
+    -ComputerName "W11CLIENT" `
+    -Credential $Credential
+#>
+
+function Join-ComputerToDomain {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$ComputerName,
+
+        [Parameter(Mandatory)]
+        [string]$DomainName,
+
+        [Parameter(Mandatory)]
+        [PSCredential]$DomainCredential,
+
+        [Parameter(Mandatory)]
+        [PSCredential]$LocalCredential
+    )
+    try {
+        Write-ActivityLog `
+            -FunctionName "Join-ComputerToDomain" `
+            -Message "Joining $ComputerName to domain $DomainName"
+        Add-Computer `
+            -ComputerName $ComputerName `
+            -DomainName $DomainName `
+            -Credential $DomainCredential `
+            -LocalCredential $LocalCredential `
+            -Restart `
+            -Force `
+            -ErrorAction Stop
+        Write-ActivityLog `
+            -FunctionName "Join-ComputerToDomain" `
+            -Message "$ComputerName joined to domain successfully"
+        return $true
+    }
+    catch {
+        Write-ActivityLog `
+            -FunctionName "Join-ComputerToDomain" `
+            -Message "Domain join failed for $ComputerName"
+        Write-Error $_
+        return $false
+    }
+}
+
+<#
+.SYNOPSIS
+Joins a computer to an Active Directory domain.
+
+.DESCRIPTION
+Validates connectivity to the target computer and the
+target domain before joining the computer to the
+specified Active Directory domain.
+
+.PARAMETER ComputerName
+Computer name or IP address of the target machine.
+
+.PARAMETER DomainName
+Name of the target Active Directory domain.
+
+.EXAMPLE
+Add-ComputerToDomain `
+    -ComputerName "W11CLIENT" `
+    -DomainName "SRmicksandmacks.local"
+
+.EXAMPLE
+Add-ComputerToDomain `
+    -ComputerName "192.168.20.102" `
+    -DomainName "SRmicksandmacks.local"
+#>
+
+function Add-ComputerToDomain {
+
+    [CmdletBinding()]
+    param(
+
+        [Parameter(Mandatory)]
+        [string]$ComputerName,
+
+        [Parameter(Mandatory)]
+        [string]$DomainName
+    )
+    try {
+        Write-ActivityLog `
+            -FunctionName "Add-ComputerToDomain" `
+            -Message "Domain join started for $ComputerName"
+        $ComputerReachable = Test-ComputerReachable `
+            -ComputerName $ComputerName
+        if (-not $ComputerReachable) {
+            Write-ActivityLog `
+                -FunctionName "Add-ComputerToDomain" `
+                -Message "Computer unreachable: $ComputerName"
+            Write-Error "Target computer '$ComputerName' is unreachable."
+            return $false
+        }
+        $DomainAvailable = Test-DomainAvailability `
+            -DomainName $DomainName
+        if (-not $DomainAvailable) {
+            Write-ActivityLog `
+                -FunctionName "Add-ComputerToDomain" `
+                -Message "Domain unavailable: $DomainName"
+            Write-Error "Target domain '$DomainName' is unavailable."
+            return $false
+        }
+        $DomainCredential = Get-Credential
+
+        Write-Host `
+            "Enter DOMAIN credentials for domain join." `
+            -ForegroundColor Yellow
+
+        $LocalCredential = Get-TargetComputerCredential `
+            -ComputerName $ComputerName
+        $JoinSuccess = Join-ComputerToDomain `
+            -ComputerName $ComputerName `
+            -DomainName $DomainName `
+            -DomainCredential $DomainCredential `
+            -LocalCredential $LocalCredential
+        if (-not $JoinSuccess) {
+            Write-ActivityLog `
+                -FunctionName "Add-ComputerToDomain" `
+                -Message "Domain join failed for $ComputerName"
+            return $false
+        }
+        Write-ActivityLog `
+            -FunctionName "Add-ComputerToDomain" `
+            -Message "Domain join completed for $ComputerName"
+        return $true
+    }
+    catch {
+        Write-ActivityLog `
+            -FunctionName "Add-ComputerToDomain" `
+            -Message "Domain join failed for $ComputerName"
+        Write-Error $_
+        return $false
+    }
+}
+
+function Get-TargetComputerCredential {
+
+    [CmdletBinding()]
+    param(
+
+        [Parameter(Mandatory)]
+        [string]$ComputerName
+    )
+    try {
+        Write-Host `
+            "Enter LOCAL Administrator credentials for $ComputerName" `
+            -ForegroundColor Yellow
+        Write-Host `
+            "Do NOT enter domain credentials." `
+            -ForegroundColor Yellow
+        Write-Host `
+            "Example: $ComputerName\Administrator" `
+            -ForegroundColor Yellow
+        return Get-Credential
+    }
+    catch {
+        Write-Error $_
+    }
+}
+
+<#
+.SYNOPSIS
+Retrieves the domain membership status of a target computer.
+
+.DESCRIPTION
+Determines whether a computer is currently joined to a
+domain and returns the detected domain information for
+validation prior to domain join operations.
+
+.PARAMETER ComputerName
+Computer name or IP address of the target machine.
+
+.EXAMPLE
+Test-ComputerDomainStatus `
+    -ComputerName "W11CLIENT"
+
+.EXAMPLE
+Test-ComputerDomainStatus `
+    -ComputerName "192.168.20.102"
+#>
+
+function Test-ComputerDomainStatus {
+
+    [CmdletBinding()]
+    param(
+
+        [Parameter(Mandatory)]
+        [string]$ComputerName
+    )
+    try {
+        Write-ActivityLog `
+            -FunctionName "Test-ComputerDomainStatus" `
+            -Message "Checking domain membership for $ComputerName"
+
+        $ComputerSystem = Get-CimInstance `
+            -ClassName Win32_ComputerSystem `
+            -ComputerName $ComputerName `
+            -ErrorAction Stop
+
+        $ComputerStatus = [PSCustomObject]@{
+            ComputerName = $ComputerSystem.Name
+            Domain = $ComputerSystem.Domain
+            PartOfDomain = $ComputerSystem.PartOfDomain
+        }
+        if ($ComputerSystem.PartOfDomain) {
+            Write-ActivityLog `
+                -FunctionName "Test-ComputerDomainStatus" `
+                -Message "$($ComputerSystem.Name) is joined to domain $($ComputerSystem.Domain)"
+        }
+        else {
+            Write-ActivityLog `
+                -FunctionName "Test-ComputerDomainStatus" `
+                -Message "$($ComputerSystem.Name) is not joined to a domain"
+        }
+        return $ComputerStatus
+    }
+    catch {
+        Write-ActivityLog `
+            -FunctionName "Test-ComputerDomainStatus" `
+            -Message "Failed to retrieve domain membership for $ComputerName"
+        Write-Error $_
+        return $false
+    }
+}
+
+
