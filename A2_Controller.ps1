@@ -3,6 +3,23 @@
 # ICTNWK428 Assessment 2
 # =====================================================
 
+# =====================================================
+# Refresh Assessment Environment
+# =====================================================
+
+Remove-Module system_admin -ErrorAction SilentlyContinue
+
+Import-Module C:\NWK428_A2\Modules\system_admin.psm1 -Force
+
+Connect-RemoteServer `
+ -ComputerName "SERVER1"
+
+ 
+
+
+
+Import-Module C:\NWK428_A2\Modules\system_admin.psm1 -Force
+
 # Refresh module
 
 $ModuleContent = Get-Content `
@@ -125,6 +142,46 @@ Invoke-RemoteFunction `
 	"Server1.SRmicksandmacks.local",
 	"192.168.20.3"
  )
+
+#
+# =====================================================
+# Milestone 9 - Event Viewer Errors
+# =====================================================
+#
+
+Invoke-RemoteFunction `
+ -FunctionName "Get-EventViewerErrors" `
+ -ArgumentList @(
+	"SERVER1"
+ )
+
+
+#
+# =====================================================
+# Milestone 10 - Disk Cleanup Scheduled Task
+# =====================================================
+#
+
+
+
+Invoke-RemoteFunction `
+ -FunctionName "Configure-DiskCleanupTask"
+
+Invoke-RemoteFunction `
+ -FunctionName "Configure-DiskCleanupTask" `
+ -ArgumentList @(
+	"192.168.20.102"
+ )
+
+
+#
+# =====================================================
+# Milestone 11 - Drive Mapping
+# =====================================================
+#
+
+Invoke-RemoteFunction `
+ -FunctionName "Configure-DriveMapping"
 
 # =====================================================
 # Validation Commands

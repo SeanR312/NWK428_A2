@@ -2182,5 +2182,1075 @@ function Configure-DHCP {
         -Message "DHCP configuration failed"
     Write-Error $_
     return $false
+    }
 }
+
+<#
+
+.SYNOPSIS
+Retrieves the top ten system errors from Event Viewer.
+
+.DESCRIPTION
+Retrieves the ten most recent error events from the
+System log of a target computer and returns the
+results for further processing.
+
+.PARAMETER ComputerName
+Computer name or IP address of the target machine.
+
+.EXAMPLE
+Get-TopTenErrors `
+ -ComputerName "SERVER1"
+
+.EXAMPLE
+Get-TopTenErrors `
+ -ComputerName "192.168.20.102"
+
+#>
+
+function Get-TopTenErrors {
+
+	[CmdletBinding()]
+	param(
+		[Parameter(Mandatory)]
+		[string]$ComputerName
+	)
+	try {
+		Write-ActivityLog `
+			-FunctionName "Get-TopTenErrors" `
+			-Message "Retrieving top ten system errors from $ComputerName"
+            $Errors = Get-WinEvent `
+	            -FilterHashtable @{
+		            LogName = 'System'
+		            Level = 2
+	            } `
+	            -MaxEvents 10 `
+                -ErrorAction Stop| 
+	            Select-Object `
+		            TimeCreated,
+		            Id,
+		            ProviderName,
+		            Message
+		Write-ActivityLog `
+			-FunctionName "Get-TopTenErrors" `
+			-Message "Top ten system errors retrieved successfully"
+		return $Errors
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Get-TopTenErrors" `
+			-Message "Failed to retrieve top ten system errors from $ComputerName"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+Exports the top ten system errors to a text file.
+
+.DESCRIPTION
+Writes the top ten system errors retrieved from Event
+Viewer to a text file for auditing and troubleshooting
+purposes.
+
+.PARAMETER Errors
+Collection of system error events.
+
+.EXAMPLE
+Export-TopTenErrors `
+ -Errors $Errors
+#>
+
+function Export-TopTenErrors {
+
+	[CmdletBinding()]
+	param(
+		[Parameter(Mandatory)]
+		[object[]]$Errors
+	)
+	try {
+		Write-ActivityLog `
+			-FunctionName "Export-TopTenErrors" `
+			-Message "Exporting top ten system errors"
+		$Errors | Out-File `
+			-FilePath "C:\MyLogs\toptenerrors.txt"
+		Write-ActivityLog `
+			-FunctionName "Export-TopTenErrors" `
+			-Message "Top ten system errors exported successfully"
+		return $true
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Export-TopTenErrors" `
+			-Message "Failed to export top ten system errors"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+
+Retrieves and exports the top ten system errors.
+
+.DESCRIPTION
+
+Validates connectivity to a target computer, retrieves
+the top ten system errors from Event Viewer and exports
+the results to a text file.
+
+.PARAMETER ComputerName
+
+Computer name or IP address of the target machine.
+
+.EXAMPLE
+
+Get-EventViewerErrors `
+ -ComputerName "SERVER1"
+
+.EXAMPLE
+
+Get-EventViewerErrors `
+ -ComputerName "192.168.20.102"
+
+#>
+
+function Get-EventViewerErrors {
+
+	[CmdletBinding()]
+	param(
+		[Parameter(Mandatory)]
+		[string]$ComputerName
+	)
+	try {
+		Write-ActivityLog `
+			-FunctionName "Get-EventViewerErrors" `
+			-Message "Event Viewer error retrieval started for $ComputerName"
+		$ComputerReachable = Test-ComputerReachable `
+			-ComputerName $ComputerName
+		if (-not $ComputerReachable) {
+			Write-ActivityLog `
+				-FunctionName "Get-EventViewerErrors" `
+				-Message "Computer unreachable: $ComputerName"
+			Write-Error "Target computer '$ComputerName' is unreachable."
+			return $false
+		}
+		$Errors = Get-TopTenErrors `
+			-ComputerName $ComputerName
+		if (-not $Errors) {
+			Write-ActivityLog `
+				-FunctionName "Get-EventViewerErrors" `
+				-Message "No system errors returned from $ComputerName"
+			return $false
+		}
+		$ExportSuccess = Export-TopTenErrors `
+			-Errors $Errors
+		if (-not $ExportSuccess) {
+			Write-ActivityLog `
+				-FunctionName "Get-EventViewerErrors" `
+				-Message "Failed to export Event Viewer errors"
+			return $false
+		}
+		Write-ActivityLog `
+			-FunctionName "Get-EventViewerErrors" `
+			-Message "Event Viewer error retrieval completed successfully"
+		return $true
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Get-EventViewerErrors" `
+			-Message "Event Viewer error retrieval failed for $ComputerName"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+Checks whether the disk cleanup scheduled task exists.
+
+.DESCRIPTION
+Determines whether the disk cleanup scheduled task has
+already been registered on the target computer and
+returns a Boolean value indicating the result.
+
+.PARAMETER ComputerName
+Computer name or IP address of the target machine.
+
+.EXAMPLE
+Test-DiskCleanupTaskExists `
+ -ComputerName "SERVER1"
+
+.EXAMPLE
+Test-DiskCleanupTaskExists `
+ -ComputerName "192.168.20.102"
+
+#>
+
+function Test-DiskCleanupTaskExists {
+
+	[CmdletBinding()]
+	param()
+	try {
+		Write-ActivityLog `
+			-FunctionName "Test-DiskCleanupTaskExists" `
+			-Message "Checking disk cleanup scheduled task"
+		$Task = Get-ScheduledTask `
+			-TaskName "DiskCleanup" `
+			-ErrorAction SilentlyContinue
+		if ($Task) {
+			Write-ActivityLog `
+				-FunctionName "Test-DiskCleanupTaskExists" `
+				-Message "Disk cleanup scheduled task exists"
+			return $true
+		}
+		else {
+			Write-ActivityLog `
+				-FunctionName "Test-DiskCleanupTaskExists" `
+				-Message "Disk cleanup scheduled task does not exist"
+			return $false
+		}
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Test-DiskCleanupTaskExists" `
+			-Message "Failed to retrieve disk cleanup scheduled task"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+
+Registers a disk cleanup scheduled task.
+
+.DESCRIPTION
+
+Creates and registers a scheduled task that executes
+disk cleanup daily at 6:00 AM on a target computer.
+If no target computer is specified, localhost is used.
+
+.PARAMETER ComputerName
+
+Computer name or IP address of the target machine.
+
+.EXAMPLE
+
+Register-DiskCleanupTask
+
+.EXAMPLE
+
+Register-DiskCleanupTask `
+ -ComputerName "192.168.20.102"
+
+#>
+
+function Register-DiskCleanupTask {
+
+	[CmdletBinding()]
+	param()
+	try {
+		Write-ActivityLog `
+			-FunctionName "Register-DiskCleanupTask" `
+			-Message "Registering disk cleanup scheduled task"
+		$TaskAction = New-ScheduledTaskAction `
+			-Execute "cleanmgr.exe"
+        $TaskAction = New-ScheduledTaskAction `
+            -Execute "cleanmgr.exe"
+        $TaskTrigger = New-ScheduledTaskTrigger `
+            -Daily `
+            -At 6:00AM
+        $TaskPrincipal = New-ScheduledTaskPrincipal `
+            -UserId "SYSTEM" `
+            -RunLevel Highest
+        $Task = New-ScheduledTask `
+            -Action $TaskAction `
+            -Trigger $TaskTrigger `
+            -Principal $TaskPrincipal
+        Register-ScheduledTask `
+            -TaskName "DiskCleanup" `
+            -InputObject $Task `
+            -Force
+		Write-ActivityLog `
+			-FunctionName "Register-DiskCleanupTask" `
+			-Message "Disk cleanup scheduled task registered successfully"
+		return $true
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Register-DiskCleanupTask" `
+			-Message "Failed to register disk cleanup scheduled task"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+Configures a disk cleanup scheduled task.
+
+.DESCRIPTION
+Validates whether a disk cleanup scheduled task exists
+on the target computer and registers the task when
+required. If no target computer is specified, localhost
+is used.
+
+.PARAMETER ComputerName
+Computer name or IP address of the target machine.
+
+.EXAMPLE
+Configure-DiskCleanupTask
+
+.EXAMPLE
+Configure-DiskCleanupTask `
+ -ComputerName "192.168.20.102"
+
+#>
+
+function Configure-DiskCleanupTask {
+
+	[CmdletBinding()]
+	param(
+		[string]$ComputerName = "localhost"
+	)
+	try {
+		Write-ActivityLog `
+			-FunctionName "Configure-DiskCleanupTask" `
+			-Message "Disk cleanup task configuration started for $ComputerName"
+		$TaskExists = Test-DiskCleanupTaskExists
+		if (-not $TaskExists) {
+			Register-DiskCleanupTask
+		}
+		Write-ActivityLog `
+			-FunctionName "Configure-DiskCleanupTask" `
+			-Message "Disk cleanup task configuration completed successfully for $ComputerName"
+		return $true
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Configure-DiskCleanupTask" `
+			-Message "Disk cleanup task configuration failed for $ComputerName"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+
+Checks whether the shared folder exists.
+
+.DESCRIPTION
+
+Determines whether the mickandmacks_share shared folder
+exists on the server and returns a Boolean value
+indicating the result.
+
+.EXAMPLE
+
+Test-SharedFolderExists
+
+#>
+
+function Test-SharedFolderExists {
+
+	[CmdletBinding()]
+	param()
+	try {
+		Write-ActivityLog `
+			-FunctionName "Test-SharedFolderExists" `
+			-Message "Checking shared folder existence"
+		$Share = Get-SmbShare `
+			-Name "mickandmacks_share" `
+			-ErrorAction SilentlyContinue
+		if ($Share) {
+			Write-ActivityLog `
+				-FunctionName "Test-SharedFolderExists" `
+				-Message "Shared folder exists"
+			return $true
+		}
+		else {
+			Write-ActivityLog `
+				-FunctionName "Test-SharedFolderExists" `
+				-Message "Shared folder does not exist"
+			return $false
+		}
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Test-SharedFolderExists" `
+			-Message "Failed to retrieve shared folder information"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+
+Creates a new shared folder.
+
+.DESCRIPTION
+
+Creates the mickandmacks_share folder and publishes
+it as an SMB share for domain users.
+
+.EXAMPLE
+
+New-SharedFolder
+
+#>
+
+function New-SharedFolder {
+
+	[CmdletBinding()]
+	param()
+	try {
+		Write-ActivityLog `
+			-FunctionName "New-SharedFolder" `
+			-Message "Creating shared folder"
+		if (-not (Test-Path "C:\mickandmacks_share")) {
+			New-Item `
+				-Path "C:\mickandmacks_share" `
+				-ItemType Directory `
+				-Force
+		}
+		New-SmbShare `
+			-Name "mickandmacks_share" `
+			-Path "C:\mickandmacks_share" `
+			-FullAccess "Everyone"
+		Write-ActivityLog `
+			-FunctionName "New-SharedFolder" `
+			-Message "Shared folder created successfully"
+		return $true
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "New-SharedFolder" `
+			-Message "Shared folder creation failed"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+
+Creates a drive mapping script.
+
+.DESCRIPTION
+
+Creates a PowerShell script that maps the
+mickandmacks_share shared folder to drive
+letter S:.
+
+.EXAMPLE
+
+New-DriveMappingScript
+
+#>
+
+function New-DriveMappingScript {
+
+	[CmdletBinding()]
+	param()
+	try {
+
+		Write-ActivityLog `
+			-FunctionName "New-DriveMappingScript" `
+			-Message "Creating drive mapping script"
+
+# i have no idea why this only works like this
+
+		$ScriptContent = @'
+net use S: \\Server1\mickandmacks_share /persistent:yes
+'@
+
+		$ScriptPath = "C:\Scripts\MapDrive.ps1"
+		if (-not (Test-Path "C:\Scripts")) {
+			New-Item `
+				-Path "C:\Scripts" `
+				-ItemType Directory `
+				-Force
+		}
+		Set-Content `
+			-Path $ScriptPath `
+			-Value $ScriptContent
+		Write-ActivityLog `
+			-FunctionName "New-DriveMappingScript" `
+			-Message "Drive mapping script created successfully"
+		return $true
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "New-DriveMappingScript" `
+			-Message "Drive mapping script creation failed"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+
+Checks whether the drive mapping script exists.
+
+.DESCRIPTION
+
+Determines whether the drive mapping script exists
+and returns a Boolean value indicating the result.
+
+.EXAMPLE
+
+Test-DriveMappingScriptExists
+
+#>
+
+function Test-DriveMappingScriptExists {
+
+	[CmdletBinding()]
+	param()
+	try {
+		Write-ActivityLog `
+			-FunctionName "Test-DriveMappingScriptExists" `
+			-Message "Checking drive mapping script existence"
+		if (Test-Path "C:\Scripts\MapDrive.ps1") {
+			Write-ActivityLog `
+				-FunctionName "Test-DriveMappingScriptExists" `
+				-Message "Drive mapping script exists"
+			return $true
+		}
+		else {
+			Write-ActivityLog `
+				-FunctionName "Test-DriveMappingScriptExists" `
+				-Message "Drive mapping script does not exist"
+			return $false
+		}
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Test-DriveMappingScriptExists" `
+			-Message "Failed to retrieve drive mapping script information"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+
+Checks whether the drive mapping Group Policy Object exists.
+
+.DESCRIPTION
+
+Determines whether the drive mapping Group Policy Object
+exists in Active Directory and returns a Boolean value
+indicating the result.
+
+.EXAMPLE
+
+Test-GPOExists
+
+#>
+
+function Test-GPOExists {
+
+	[CmdletBinding()]
+	param()
+	try {
+		Write-ActivityLog `
+			-FunctionName "Test-GPOExists" `
+			-Message "Checking drive mapping Group Policy Object"
+		$GPO = Get-GPO `
+			-Name "DriveMapping" `
+            -ErrorAction SilentlyContinue
+		if ($GPO) {
+			Write-ActivityLog `
+				-FunctionName "Test-GPOExists" `
+				-Message "Drive mapping Group Policy Object exists"
+			return $true
+		}
+		else {
+			Write-ActivityLog `
+				-FunctionName "Test-GPOExists" `
+				-Message "Drive mapping Group Policy Object does not exist"
+			return $false
+		}
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Test-GPOExists" `
+			-Message "Failed to retrieve drive mapping Group Policy Object"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+Creates a drive mapping Group Policy Object.
+
+.DESCRIPTION
+Creates a Group Policy Object that will be used to
+deploy the drive mapping script to domain computers.
+
+.EXAMPLE
+New-DriveMappingGPO
+
+#>
+
+function New-DriveMappingGPO {
+
+	[CmdletBinding()]
+	param()
+	try {
+		Write-ActivityLog `
+			-FunctionName "New-DriveMappingGPO" `
+			-Message "Creating drive mapping Group Policy Object"
+		New-GPO `
+			-Name "DriveMapping"
+		Write-ActivityLog `
+			-FunctionName "New-DriveMappingGPO" `
+			-Message "Drive mapping Group Policy Object created successfully"
+		return $true
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "New-DriveMappingGPO" `
+			-Message "Drive mapping Group Policy Object creation failed"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+
+Links the drive mapping Group Policy Object.
+
+.DESCRIPTION
+
+Links the DriveMapping Group Policy Object to the
+SRmicksandmacks.local domain so that the drive
+mapping policy can be applied to domain computers.
+
+.EXAMPLE
+
+Link-DriveMappingGPO
+
+#>
+
+function Link-DriveMappingGPO {
+
+	[CmdletBinding()]
+	param()
+	try {
+		Write-ActivityLog `
+			-FunctionName "Link-DriveMappingGPO" `
+			-Message "Linking drive mapping Group Policy Object"
+		New-GPLink `
+			-Name "DriveMapping" `
+			-Target "DC=SRmicksandmacks,DC=local"
+		Write-ActivityLog `
+			-FunctionName "Link-DriveMappingGPO" `
+			-Message "Drive mapping Group Policy Object linked successfully"
+		return $true
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Link-DriveMappingGPO" `
+			-Message "Drive mapping Group Policy Object link failed"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+
+Configures the drive mapping script in Group Policy.
+
+.DESCRIPTION
+
+Configures the DriveMapping Group Policy Object to
+execute the MapDrive.ps1 script for domain users.
+
+.EXAMPLE
+
+Set-DriveMappingGPOScript
+
+#>
+
+function Set-DriveMappingGPOScript {
+
+	[CmdletBinding()]
+	param()
+	try {
+		Write-ActivityLog `
+			-FunctionName "Set-DriveMappingGPOScript" `
+			-Message "Configuring drive mapping Group Policy script"
+		Set-GPRegistryValue `
+			-Name "DriveMapping" `
+			-Key "HKCU\Software\MickAndMacks\DriveMapping" `
+			-ValueName "ScriptPath" `
+			-Type String `
+			-Value "C:\Scripts\MapDrive.ps1"
+		Write-ActivityLog `
+			-FunctionName "Set-DriveMappingGPOScript" `
+			-Message "Drive mapping Group Policy script configured successfully"
+		return $true
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Set-DriveMappingGPOScript" `
+			-Message "Drive mapping Group Policy script configuration failed"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+
+Configures the drive mapping logon script.
+
+.DESCRIPTION
+
+Creates or updates the PowerShell logon script
+configuration used by the DriveMapping Group
+Policy Object. Existing script entries are
+preserved.
+
+.EXAMPLE
+
+Set-DriveMappingLogonScript
+
+#>
+
+function Set-DriveMappingLogonScript {
+
+	[CmdletBinding()]
+	param()
+	try {
+		Write-ActivityLog `
+			-FunctionName "Set-DriveMappingLogonScript" `
+			-Message "Configuring drive mapping logon script"
+
+		$GPO = Get-GPO `
+			-Name "DriveMapping"
+
+		$IniPath = "C:\Windows\SYSVOL\domain\Policies\{$($GPO.Id)}\User\Scripts\psscripts.ini"
+
+		$ScriptPath = "\\SRmicksandmacks.local\SYSVOL\SRmicksandmacks.local\scripts\MapDrive.ps1"
+
+		if (-not (Test-Path $IniPath)) {
+			@"
+[Logon]
+0CmdLine=$ScriptPath
+0Parameters=
+"@ | Set-Content `
+				-Path $IniPath
+		}
+		else {
+			$Content = Get-Content `
+				-Path $IniPath
+			if ($Content -notmatch [regex]::Escape($ScriptPath)) {
+				Add-Content `
+					-Path $IniPath `
+					-Value "0CmdLine=$ScriptPath"
+				Add-Content `
+					-Path $IniPath `
+					-Value "0Parameters="
+			}
+		}
+		Write-ActivityLog `
+			-FunctionName "Set-DriveMappingLogonScript" `
+			-Message "Drive mapping logon script configured successfully"
+		return $true
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Set-DriveMappingLogonScript" `
+			-Message "Drive mapping logon script configuration failed"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+
+Checks whether the drive mapping script exists in SYSVOL.
+
+.DESCRIPTION
+
+Determines whether MapDrive.ps1 exists within the
+domain SYSVOL scripts directory and returns a
+Boolean value indicating the result.
+
+.EXAMPLE
+
+Test-SYSVOLDriveMappingScriptExists
+
+#>
+
+function Test-SYSVOLDriveMappingScriptExists {
+
+	[CmdletBinding()]
+	param()
+	try {
+		Write-ActivityLog `
+			-FunctionName "Test-SYSVOLDriveMappingScriptExists" `
+			-Message "Checking SYSVOL drive mapping script existence"
+		$ScriptExists = Test-Path `
+			"\\SRmicksandmacks.local\SYSVOL\SRmicksandmacks.local\scripts\MapDrive.ps1"
+		if ($ScriptExists) {
+			Write-ActivityLog `
+				-FunctionName "Test-SYSVOLDriveMappingScriptExists" `
+				-Message "SYSVOL drive mapping script exists"
+			return $true
+		}
+		else {
+			Write-ActivityLog `
+				-FunctionName "Test-SYSVOLDriveMappingScriptExists" `
+				-Message "SYSVOL drive mapping script does not exist"
+			return $false
+		}
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Test-SYSVOLDriveMappingScriptExists" `
+			-Message "Failed to retrieve SYSVOL drive mapping script information"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+Copies the drive mapping script to the SYSVOL scripts folder.
+
+.DESCRIPTION
+Copies MapDrive.ps1 to the domain SYSVOL scripts
+directory so that it can be deployed through
+Group Policy.
+
+.EXAMPLE
+Copy-DriveMappingScriptToSYSVOL
+
+#>
+
+function Copy-DriveMappingScriptToSYSVOL {
+
+	[CmdletBinding()]
+	param()
+	try {
+		Write-ActivityLog `
+			-FunctionName "Copy-DriveMappingScriptToSYSVOL" `
+			-Message "Copying drive mapping script to SYSVOL"
+		$SourcePath = "C:\Scripts\MapDrive.ps1"
+		$DestinationPath = "\\SRmicksandmacks.local\SYSVOL\SRmicksandmacks.local\scripts\MapDrive.ps1"
+		Copy-Item `
+			-Path $SourcePath `
+			-Destination $DestinationPath `
+			-Force
+		Write-ActivityLog `
+			-FunctionName "Copy-DriveMappingScriptToSYSVOL" `
+			-Message "Drive mapping script copied to SYSVOL successfully"
+		return $true
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Copy-DriveMappingScriptToSYSVOL" `
+			-Message "Failed to copy drive mapping script to SYSVOL"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+
+Exports a Group Policy report.
+
+.DESCRIPTION
+
+Generates an HTML report for a specified Group Policy
+Object and exports the report to the specified path.
+
+.PARAMETER GPOName
+
+Name of the Group Policy Object.
+
+.PARAMETER ReportPath
+
+Destination path for the exported report.
+
+.EXAMPLE
+
+Export-GPOReport `
+ -GPOName "DriveMapping" `
+ -ReportPath "C:\MyLogs\DriveMappingGPO.html"
+
+#>
+
+function Export-GPOReport {
+
+	[CmdletBinding()]
+	param(
+		[Parameter(Mandatory)]
+		[string]$GPOName,
+		[Parameter(Mandatory)]
+		[string]$ReportPath
+	)
+	try {
+		Write-ActivityLog `
+			-FunctionName "Export-GPOReport" `
+			-Message "Exporting Group Policy report for $GPOName"
+		Get-GPOReport `
+			-Name $GPOName `
+			-ReportType Html `
+			-Path $ReportPath
+		Write-ActivityLog `
+			-FunctionName "Export-GPOReport" `
+			-Message "Group Policy report exported successfully"
+		return $true
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Export-GPOReport" `
+			-Message "Group Policy report export failed"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+Configures drive mapping deployment.
+
+.DESCRIPTION
+Validates the drive mapping deployment components and
+creates any missing components required to deploy the
+drive mapping script through Group Policy.
+
+.EXAMPLE
+Configure-DriveMapping
+
+#>
+
+function Configure-DriveMapping {
+
+	[CmdletBinding()]
+	param()
+	try {
+		Write-ActivityLog `
+			-FunctionName "Configure-DriveMapping" `
+			-Message "Drive mapping configuration started"
+		$SharedFolderExists = Test-SharedFolderExists
+		if (-not $SharedFolderExists) {
+			New-SharedFolder
+		}
+		$ScriptExists = Test-DriveMappingScriptExists
+		if (-not $ScriptExists) {
+			New-DriveMappingScript
+		}
+		$SYSVOLScriptExists = Test-SYSVOLDriveMappingScriptExists
+		if (-not $SYSVOLScriptExists) {
+			Copy-DriveMappingScriptToSYSVOL
+		}
+        $GPOExists = Test-GPOExists
+        if (-not $GPOExists) {
+            New-DriveMappingGPO
+        }
+        $GPOLinkExists = Test-GPOLinkExists
+        if (-not $GPOLinkExists) {
+            Link-DriveMappingGPO
+        }
+        Set-DriveMappingLogonScript
+		Write-ActivityLog `
+			-FunctionName "Configure-DriveMapping" `
+			-Message "Drive mapping configuration completed successfully"
+		return $true
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Configure-DriveMapping" `
+			-Message "Drive mapping configuration failed"
+		Write-Error $_
+		return $false
+	}
+}
+
+<#
+
+.SYNOPSIS
+
+Checks whether the drive mapping Group Policy Object is linked.
+
+.DESCRIPTION
+
+Determines whether the DriveMapping Group Policy Object
+is already linked to the SRmicksandmacks.local domain
+and returns a Boolean value indicating the result.
+
+.EXAMPLE
+
+Test-GPOLinkExists
+
+#>
+
+function Test-GPOLinkExists {
+
+	[CmdletBinding()]
+	param()
+	try {
+		Write-ActivityLog `
+			-FunctionName "Test-GPOLinkExists" `
+			-Message "Checking drive mapping Group Policy Object link"
+		$GPOLink = Get-GPInheritance `
+			-Target "DC=SRmicksandmacks,DC=local"
+		$DriveMappingLink = $GPOLink.GpoLinks |
+		Where-Object {$_.DisplayName -eq "DriveMapping"}
+
+		if ($DriveMappingLink) {
+			Write-ActivityLog `
+				-FunctionName "Test-GPOLinkExists" `
+				-Message "Drive mapping Group Policy Object link exists"
+			return $true
+		}
+		else {
+			Write-ActivityLog `
+				-FunctionName "Test-GPOLinkExists" `
+				-Message "Drive mapping Group Policy Object link does not exist"
+			return $false
+		}
+	}
+	catch {
+		Write-ActivityLog `
+			-FunctionName "Test-GPOLinkExists" `
+			-Message "Failed to retrieve drive mapping Group Policy Object link"
+		Write-Error $_
+		return $false
+	}
 }
